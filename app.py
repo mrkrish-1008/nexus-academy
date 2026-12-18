@@ -22,23 +22,35 @@ if "study_notes" not in st.session_state:
     st.session_state.study_notes = ""
 
 def call_ai(prompt_text):
-    # 1. Try Groq fast Llama models first
-    groq_error = ""
-    for groq_model in ["llama-3.1-8b-instant", "llama-3.3-70b-versatile"]:
-        try:
-            chat = groq_client.chat.completions.create(
-                messages=[{"role": "user", "content": prompt_text}],
-                model=groq_model
-            )
-            return chat.choices[0].message.content
-        except Exception as e:
-            groq_error = str(e)
-            continue
-    # 2. Fallback to Gemini 3.5 Flash Lite (current active model)
+    # 1. Dynamically fetch & try every active chat model on your Groq account
     try:
-        res = gemini_client.models.generate_content(model="gemini-3.5-flash-lite", contents=prompt_text)
-        return res.text
-    except Exception as gem_err:
+        all_models = [m.id for m in groq_client.models.list().data]
+        chat_models = [
+            m for m in all_models
+            if not any(bad in m.lower() for bad in ["whisper", "guard", "tts", "embed", "vision"])
+        ]
+        for gm in chat_models:
+            try:
+                chat = groq_client.chat.completions.create(
+                    messages=[{"role": "user", "content": prompt_text}],
+                    model=gm
+                )
+                return chat.choices[0].message.content
+            except Exception:
+                continue
+    except Exception:
+        pass
+
+    # 2. Fallback across active Gemini models
+    for gem_model in ["gemini-3.5-flash-lite", "gemini-3.8-flash", "gemini-2.5-flash"]:
+        try:
+            res = gemini_client.models.generate_content(model=gem_model, contents=prompt_text)
+            return res.text
+        except Exception:
+            continue
+
+    return "⚠️ All AI servers are briefly busy. Please wait 10 seconds and click Generate again!"
+
         return f"ERROR: Groq ({groq_error}) | Gemini ({gem_err})"
         return f"ERROR: {err}"
 
