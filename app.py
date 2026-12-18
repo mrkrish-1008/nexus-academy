@@ -22,17 +22,23 @@ if "study_notes" not in st.session_state:
     st.session_state.study_notes = ""
 
 def call_ai(prompt_text):
-    try:
-        models = [m.id for m in groq_client.models.list().data if "whisper" not in m.id and "guard" not in m.id and "tts" not in m.id]
-        active_model = models[0] if models else "llama-3.1-8b-instant"
-        chat = groq_client.chat.completions.create(messages=[{"role": "user", "content": prompt_text}], model=active_model)
-        return chat.choices[0].message.content
-    except Exception:
+    # 1. Try Groq's guaranteed active Llama chat models first (instant, zero 503 spikes)
+    for groq_model in ["llama-3.1-8b-instant", "llama-3.3-70b-versatile"]:
         try:
-            res = gemini_client.models.generate_content(model="gemini-3.8-flash", contents=prompt_text)
-            return res.text
-        except Exception as err:
-            return f"ERROR: {err}"
+            chat = groq_client.chat.completions.create(
+                messages=[{"role": "user", "content": prompt_text}],
+                model=groq_model
+            )
+            return chat.choices[0].message.content
+        except Exception:
+            continue
+    # 2. Fallback to Gemini Flash Lite
+    try:
+        res = gemini_client.models.generate_content(model="gemini-2.5-flash-lite", contents=prompt_text)
+        return res.text
+    except Exception as err:
+        return f"ERROR: {err}"
+
 
 with st.sidebar:
     st.title("⚡ NEXUS CONTROL")
