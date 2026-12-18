@@ -22,7 +22,8 @@ if "study_notes" not in st.session_state:
     st.session_state.study_notes = ""
 
 def call_ai(prompt_text):
-    # 1. Try Groq's guaranteed active Llama chat models first (instant, zero 503 spikes)
+    # 1. Try Groq fast Llama models first
+    groq_error = ""
     for groq_model in ["llama-3.1-8b-instant", "llama-3.3-70b-versatile"]:
         try:
             chat = groq_client.chat.completions.create(
@@ -30,13 +31,15 @@ def call_ai(prompt_text):
                 model=groq_model
             )
             return chat.choices[0].message.content
-        except Exception:
+        except Exception as e:
+            groq_error = str(e)
             continue
-    # 2. Fallback to Gemini Flash Lite
+    # 2. Fallback to Gemini 3.5 Flash Lite (current active model)
     try:
-        res = gemini_client.models.generate_content(model="gemini-2.5-flash-lite", contents=prompt_text)
+        res = gemini_client.models.generate_content(model="gemini-3.5-flash-lite", contents=prompt_text)
         return res.text
-    except Exception as err:
+    except Exception as gem_err:
+        return f"ERROR: Groq ({groq_error}) | Gemini ({gem_err})"
         return f"ERROR: {err}"
 
 
